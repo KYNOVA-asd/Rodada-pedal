@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.media.AudioManager
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -20,6 +21,7 @@ import android.view.MotionEvent
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.ImageButton
 import android.widget.TextView
@@ -30,6 +32,8 @@ import com.rodada.enlace.Bitacora
 import com.rodada.enlace.Timbre
 
 class MainActivity : Activity() {
+    /** En el Motorola, Rodada y la música viven en el mismo teléfono. */
+    private val standaloneMoto = Build.MANUFACTURER.equals("motorola", ignoreCase = true)
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var speed: LedTextView
     private lateinit var speedUnit: LedTextView
@@ -175,8 +179,11 @@ class MainActivity : Activity() {
         MusicaS40Service.onRadioChanged = { updateTicker() }
         ticker.setOnClickListener { onTickerTapped() }
         findViewById<android.view.View>(R.id.menu_button).setOnClickListener(::showMenu)
-        findViewById<ImageButton>(R.id.audio_button).apply {
-            setOnClickListener {
+        if (standaloneMoto) {
+            findViewById<ImageButton>(R.id.audio_button).visibility = View.GONE
+            findViewById<TextView>(R.id.audio_route_status).visibility = View.GONE
+        } else {
+            findViewById<ImageButton>(R.id.audio_button).setOnClickListener {
                 val receiver = AudioBridgeReceiver.current
                 if (receiver == null) startAudioReceiver()
                 else stopService(Intent(this@MainActivity, AudioBridgeReceiver::class.java))
@@ -192,6 +199,7 @@ class MainActivity : Activity() {
         notice.setOnTouchListener(touch)
         unreadBadge = findViewById(R.id.unread_badge)
         linkStatus = findViewById(R.id.link_status)
+        if (standaloneMoto) linkStatus.visibility = View.GONE
         startLinkIfPossible()
         updateTicker()
         setLcdBacklight(false)
@@ -457,6 +465,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateAudioButton() {
+        if (standaloneMoto) return
         val button = findViewById<ImageButton>(R.id.audio_button)
         val active = AudioBridgeReceiver.state == AudioBridgeReceiver.State.PLAYING
         val connecting = AudioBridgeReceiver.state == AudioBridgeReceiver.State.CONNECTING
@@ -592,6 +601,7 @@ class MainActivity : Activity() {
         }
         choice(R.id.mode_wheel_phone, !isMotorolaTarget(), R.string.target_this_phone, ::useThisPhone)
         choice(R.id.mode_wheel_motorola, isMotorolaTarget(), R.string.target_motorola, ::onMotorolaChosen)
+        if (standaloneMoto) content.findViewById<TextView>(R.id.mode_wheel_motorola).visibility = View.GONE
         choice(R.id.mode_voice_phone, !isVoiceOnMotorola(), R.string.voice_this_phone) {
             prefs.edit().putString(KEY_VOICE, TARGET_PHONE).apply()
         }
@@ -599,6 +609,7 @@ class MainActivity : Activity() {
             prefs.edit().putString(KEY_VOICE, TARGET_MOTOROLA).apply()
             withBluetoothPermission { startLinkIfPossible() }
         }
+        if (standaloneMoto) content.findViewById<TextView>(R.id.mode_voice_motorola).visibility = View.GONE
         content.findViewById<TextView>(R.id.mode_dim).apply {
             text = getString(R.string.mode_dim_value, dimLabel(brightMs()))
             // Cada toque pasa a la siguiente opción; se aplica en el momento.
@@ -661,6 +672,7 @@ class MainActivity : Activity() {
             }
         }
         content.findViewById<TextView>(R.id.mode_find).apply {
+            if (standaloneMoto) visibility = View.GONE
             setText(if (findingMotorola) R.string.menu_find_stop else R.string.menu_find)
             setOnClickListener { dialog.dismiss(); toggleFindMotorola() }
         }
@@ -675,7 +687,8 @@ class MainActivity : Activity() {
         enlace?.reintentar()
     }
 
-    private fun isVoiceOnMotorola(): Boolean = prefs.getString(KEY_VOICE, TARGET_PHONE) == TARGET_MOTOROLA
+    private fun isVoiceOnMotorola(): Boolean =
+        !standaloneMoto && prefs.getString(KEY_VOICE, TARGET_PHONE) == TARGET_MOTOROLA
 
     /** Deslizar a la derecha: la última; cada deslizamiento más, una anterior (y vuelve a empezar). */
     private fun browseNotices() {
@@ -798,6 +811,7 @@ class MainActivity : Activity() {
 
     /** El enlace se abre si ya hay un Motorola emparejado (lo guarda el control HID) y permiso. */
     private fun startLinkIfPossible() {
+        if (standaloneMoto) return
         val address = prefs.getString(KEY_MOTOROLA_ADDRESS, null)
         if (enlace != null || address == null || !hasBluetoothPermissions()) {
             showLinkStatus()
@@ -898,7 +912,8 @@ class MainActivity : Activity() {
 
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
 
-    private fun isMotorolaTarget(): Boolean = prefs.getString(KEY_TARGET, TARGET_PHONE) == TARGET_MOTOROLA
+    private fun isMotorolaTarget(): Boolean =
+        !standaloneMoto && prefs.getString(KEY_TARGET, TARGET_PHONE) == TARGET_MOTOROLA
 
     /** La rueda controla este teléfono; se suelta el HID para no gastar Bluetooth. */
     private fun useThisPhone() {
