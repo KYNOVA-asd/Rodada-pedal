@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.media.AudioManager
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.os.Build
 import android.os.Handler
@@ -180,8 +182,11 @@ class MainActivity : Activity() {
         ticker.setOnClickListener { onTickerTapped() }
         findViewById<android.view.View>(R.id.menu_button).setOnClickListener(::showMenu)
         if (standaloneMoto) {
-            findViewById<ImageButton>(R.id.audio_button).visibility = View.GONE
-            findViewById<TextView>(R.id.audio_route_status).visibility = View.GONE
+            findViewById<ImageButton>(R.id.audio_button).setOnClickListener {
+                if (LocalAudioRelay.active) stopService(Intent(this, LocalAudioRelay::class.java))
+                else explainLocalAudioRelay()
+                updateAudioButton()
+            }
         } else {
             findViewById<ImageButton>(R.id.audio_button).setOnClickListener {
                 val receiver = AudioBridgeReceiver.current
@@ -464,9 +469,46 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun explainLocalAudioRelay() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.relay_permission_title)
+            .setMessage(R.string.relay_permission_message)
+            .setPositiveButton(R.string.permissions_continue) { _, _ ->
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    requestLocalAudioProjection()
+                } else {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), RELAY_AUDIO_PERMISSION)
+                }
+            }
+            .setNegativeButton(R.string.permissions_cancel, null)
+            .show()
+    }
+
+    private fun requestLocalAudioProjection() {
+        val manager = getSystemService(MediaProjectionManager::class.java)
+        startActivityForResult(
+            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()),
+            RELAY_PROJECTION
+        )
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != RELAY_PROJECTION || resultCode != RESULT_OK || data == null) return
+        startForegroundService(Intent(this, LocalAudioRelay::class.java)
+            .putExtra(LocalAudioRelay.EXTRA_RESULT_CODE, resultCode)
+            .putExtra(LocalAudioRelay.EXTRA_TOKEN, data))
+    }
+
     private fun updateAudioButton() {
-        if (standaloneMoto) return
         val button = findViewById<ImageButton>(R.id.audio_button)
+        if (standaloneMoto) {
+            button.setImageResource(R.drawable.ic_audio_speaker)
+            button.contentDescription = getString(if (LocalAudioRelay.active) R.string.relay_stop else R.string.relay_start)
+            button.alpha = if (LocalAudioRelay.active) 1f else 0.7f
+            findViewById<TextView>(R.id.audio_route_status).setText(R.string.relay_short)
+            return
+        }
         val active = AudioBridgeReceiver.state == AudioBridgeReceiver.State.PLAYING
         val connecting = AudioBridgeReceiver.state == AudioBridgeReceiver.State.CONNECTING
         button.setImageResource(if (active || connecting) R.drawable.ic_audio_speaker else R.drawable.ic_audio_headphones)
@@ -1774,6 +1816,12 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == RELAY_AUDIO_PERMISSION) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                requestLocalAudioProjection()
+            }
+            return
+        }
         if (requestCode == CAMERA_PERMISSION) {
             val action = pendingCameraAction
             pendingCameraAction = null
@@ -1811,6 +1859,8 @@ class MainActivity : Activity() {
     companion object {
         private const val PERMISSIONS_REQUEST = 100
         private const val BLUETOOTH_PERMISSIONS_REQUEST = 101
+        private const val RELAY_AUDIO_PERMISSION = 102
+        private const val RELAY_PROJECTION = 103
         private const val PREFS = "rodada"
         private const val KEY_TARGET = "destino_rueda"
         private const val KEY_MOTOROLA_ADDRESS = "motorola_direccion"

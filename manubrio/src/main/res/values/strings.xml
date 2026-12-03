@@ -45,6 +45,13 @@
     <string name="audio_connecting">Conectando audio del Motorola…</string>
     <string name="audio_playing">Audio del Motorola en el S40</string>
     <string name="audio_bridge_title">Rodada: audio del Motorola</string>
+    <string name="relay_short">BOCINA</string>
+    <string name="relay_start">Copiar música a la bocina del Motorola</string>
+    <string name="relay_stop">Detener copia de música</string>
+    <string name="relay_permission_title">Audio en la bocina</string>
+    <string name="relay_permission_message">Deja el Y12 como salida Bluetooth para usar sus botones. Rodada necesita permiso para capturar la música y reproducir una copia en la bocina. Android pedirá permiso cada vez.</string>
+    <string name="relay_notification">Rodada: copiando música a la bocina</string>
+    <string name="relay_failed">No se pudo reproducir en la bocina</string>
     <string name="mode_wheel_label">RUEDA DE MÚSICA</string>
     <string name="mode_voice_label">VOZ</string>
     <string name="mode_dim_label">BAJAR BRILLO SIN TOCAR</string>
